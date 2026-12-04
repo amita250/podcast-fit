@@ -55,6 +55,22 @@ class Episode:
     is_playable: bool
     fully_played: bool | None  # None = unknown (no user token, or field missing)
     resume_position_ms: int
+    # Set when the episode came from your saved episodes ("Your Episodes").
+    saved_at: date | None = None
+
+    @property
+    def is_saved(self) -> bool:
+        return self.saved_at is not None
+
+    @property
+    def is_untouched(self) -> bool:
+        return not self.fully_played and self.resume_position_ms == 0
+
+    def age_days(self, today: date) -> int | None:
+        """Days since release (never negative). None when the date is unknown."""
+        if self.release_date is None:
+            return None
+        return max((today - self.release_date).days, 0)
 
     @property
     def is_started(self) -> bool:
@@ -77,6 +93,7 @@ class Episode:
         data: dict[str, Any],
         show_id: str | None = None,
         show_name: str | None = None,
+        saved_at: date | None = None,
     ) -> Episode:
         """Build an Episode from a Spotify episode object (full or simplified).
 
@@ -100,4 +117,5 @@ class Episode:
             is_playable=data.get("is_playable", True) is not False,
             fully_played=resume.get("fully_played"),
             resume_position_ms=int(resume.get("resume_position_ms") or 0),
+            saved_at=saved_at,
         )

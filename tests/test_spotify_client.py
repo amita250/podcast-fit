@@ -98,6 +98,34 @@ def test_playlist_reads_both_item_and_track_fields():
     assert client.get_playlist_uris("pl") == ["spotify:episode:a", "spotify:track:b"]
 
 
+def test_playlist_items_carry_added_at():
+    body = {"items": [{"added_at": "2026-11-20T08:15:00Z",
+                       "item": {"uri": "spotify:episode:a"}}], "next": None}
+    client, _, _ = make_client([FakeResponse(body=body)])
+    (only,) = client.get_playlist_items("pl")
+    assert only.uri == "spotify:episode:a"
+    assert only.added_at.isoformat() == "2026-11-20T08:15:00+00:00"
+
+
+def test_saved_episodes(episode_json):
+    episode_json["resume_point"] = {"fully_played": False, "resume_position_ms": 0}
+    body = {"items": [{"added_at": "2026-11-30T10:00:00Z", "episode": episode_json}],
+            "next": None}
+    client, session, _ = make_client([FakeResponse(body=body)])
+    (saved,) = client.get_saved_episodes()
+    assert saved.is_saved and saved.saved_at.isoformat() == "2026-11-30"
+    assert saved.show_id == "6VGc4JosqImDe1CQegoLEr"
+    assert session.calls[0][1].endswith("/me/episodes")
+
+
+def test_counts_calls_and_retries():
+    client, _, _ = make_client([
+        FakeResponse(500, body={}), FakeResponse(body={"items": [], "next": None}),
+    ])
+    client.get_followed_shows()
+    assert (client.calls, client.retries, client.write_calls) == (2, 1, 0)
+
+
 def test_add_is_batched_by_100():
     uris = [f"spotify:episode:{i}" for i in range(150)]
     client, session, _ = make_client([FakeResponse(body={}), FakeResponse(body={})])
