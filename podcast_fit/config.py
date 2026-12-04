@@ -8,7 +8,7 @@ Two kinds, kept apart on purpose:
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -69,7 +69,11 @@ class Profile:
     name: str
     playlist_id: str
     rules: FilterRules
-    target_count: int = 10
+    min_count: int = 4
+    max_count: int = 7
+    rotate_after_days: int = 14
+    include_saved: bool = True
+    saved_within_days: int = 60
     # "followed" = every podcast in your library, or an explicit list of show IDs
     shows: str | tuple[str, ...] = "followed"
 
@@ -78,8 +82,21 @@ class Profile:
 class AppConfig:
     profiles: list[Profile]
     market: str = "IL"
-    episodes_per_show: int = 50  # how far back to look in each show
-    extra: dict[str, Any] = field(default_factory=dict)
+    episodes_per_show: int = 50     # how far back to look in each show
+    saved_episodes_limit: int = 50  # how many of your saved episodes to read
+    state_file: Path = Path("state/rotation.json")
+    rotation_memory_days: int = 60  # how long a rotated episode stays out
+
+
+def _positive_int(raw: dict[str, Any], key: str, default: int, where: str,
+                  minimum: int = 1) -> int:
+    try:
+        value = int(raw.get(key, default))
+    except (TypeError, ValueError):
+        raise ConfigError(f"{where}: '{key}' must be a whole number") from None
+    if value < minimum:
+        raise ConfigError(f"{where}: '{key}' must be at least {minimum}")
+    return value
 
 
 def _parse_profile(raw: dict[str, Any], index: int) -> Profile:
@@ -103,7 +120,7 @@ def _parse_profile(raw: dict[str, Any], index: int) -> Profile:
             max_minutes=float(raw["max_minutes"]),
             use_remaining_time=bool(raw.get("use_remaining_time", True)),
             include_played=bool(raw.get("include_played", False)),
-            max_age_days=raw.get("max_age_days"),
+            max_age_days=raw.get("max_age_days", 120),
             languages=tuple(languages) if languages else None,
             max_per_show=raw.get("max_per_show"),
             started_episodes=str(raw.get("started_episodes", "last")),
@@ -111,15 +128,26 @@ def _parse_profile(raw: dict[str, Any], index: int) -> Profile:
     except ValueError as exc:
         raise ConfigError(f"{where}: {exc}") from exc
 
-    target = int(raw.get("target_count", 10))
-    if target < 1:
-        raise ConfigError(f"{where}: 'target_count' must be at least 1")
+    # Version 1 used a single fixed size. Still accepted: min = max = it.
+    if "target_count" in raw and "min_count" not in raw and "max_count" not in raw:
+        fixed = _positive_int(raw, "target_count", 10, where)
+        min_count = max_count = fixed
+    else:
+        min_count = _positive_int(raw, "min_count", 4, where)
+        max_count = _positive_int(raw, "max_count", max(7, min_count), where)
+    if max_count < min_count:
+        raise ConfigError(f"{where}: 'max_count' ({max_count}) is below "
+                          f"'min_count' ({min_count})")
 
     return Profile(
         name=str(raw["name"]),
         playlist_id=str(raw["playlist_id"]).strip(),
         rules=rules,
-        target_count=target,
+        min_count=min_count,
+        max_count=max_count,
+        rotate_after_days=_positive_int(raw, "rotate_after_days", 14, where),
+        include_saved=bool(raw.get("include_saved", True)),
+        saved_within_days=_positive_int(raw, "saved_within_days", 60, where),
         shows=shows,
     )
 
@@ -136,7 +164,10 @@ def parse_config(data: dict[str, Any]) -> AppConfig:
     return AppConfig(
         profiles=profiles,
         market=str(data.get("market", "IL")),
-        episodes_per_show=int(data.get("episodes_per_show", 50)),
+        episodes_per_show=_positive_int(data, "episodes_per_show", 50, "config"),
+        saved_episodes_limit=_positive_int(data, "saved_episodes_limit", 50, "config"),
+        state_file=Path(str(data.get("state_file", "state/rotation.json"))),
+        rotation_memory_days=_positive_int(data, "rotation_memory_days", 60, "config"),
     )
 
 

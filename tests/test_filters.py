@@ -2,7 +2,8 @@ from datetime import date
 
 import pytest
 
-from podcast_fit.filters import FilterRules, fits, select_episodes
+from podcast_fit import filters as f
+from podcast_fit.filters import FilterRules, fits, rejection_reason, split_candidates
 
 from .conftest import make_episode
 
@@ -19,6 +20,14 @@ class TestRules:
     def test_non_positive_max_rejected(self):
         with pytest.raises(ValueError):
             FilterRules(min_minutes=0, max_minutes=0)
+
+    def test_unknown_started_mode_rejected(self):
+        with pytest.raises(ValueError, match="started_episodes"):
+            FilterRules(20, 30, started_episodes="sometimes")
+
+    def test_max_age_must_be_positive(self):
+        with pytest.raises(ValueError, match="max_age_days"):
+            FilterRules(20, 30, max_age_days=0)
 
 
 class TestDurationRange:
@@ -41,7 +50,7 @@ class TestDurationRange:
 
 class TestListeningState:
     def test_fully_played_excluded_by_default(self):
-        assert not fits(make_episode(fully_played=True), WALK)
+        assert rejection_reason(make_episode(fully_played=True), WALK, TODAY) == f.FINISHED
 
     def test_fully_played_allowed_when_asked(self):
         rules = FilterRules(20, 30, include_played=True, use_remaining_time=False)
@@ -49,96 +58,73 @@ class TestListeningState:
 
     def test_long_episode_with_commute_left_in_it(self):
         # 90 min episode, stopped at 45 -> 45 min left -> fits the commute
-        ep = make_episode(minutes=90, resume_minutes=45)
-        assert fits(ep, COMMUTE)
+        assert fits(make_episode(minutes=90, resume_minutes=45), COMMUTE)
 
     def test_remaining_time_can_be_turned_off(self):
         ep = make_episode(minutes=90, resume_minutes=45)
-        rules = FilterRules(40, 50, use_remaining_time=False)
-        assert not fits(ep, rules)
+        assert not fits(ep, FilterRules(40, 50, use_remaining_time=False))
 
     def test_started_episode_with_too_little_left(self):
         ep = make_episode(minutes=25, resume_minutes=15)  # 10 min left
-        assert not fits(ep, WALK)
+        assert rejection_reason(ep, WALK, TODAY) == f.WRONG_LENGTH
 
     def test_unknown_played_state_counts_as_unplayed(self):
         assert fits(make_episode(fully_played=None), WALK)
 
     def test_unplayable_excluded(self):
-        assert not fits(make_episode(is_playable=False), WALK)
+        assert rejection_reason(make_episode(is_playable=False), WALK, TODAY) == f.NOT_PLAYABLE
 
-
-class TestOptionalRules:
-    def test_language(self):
-        rules = FilterRules(20, 30, languages=("en",))
-        assert not fits(make_episode(language="he"), rules)
-        assert fits(make_episode(language="en"), rules)
-
-    def test_max_age(self):
-        rules = FilterRules(20, 30, max_age_days=30)
-        assert fits(make_episode(released=date(2026, 10, 20)), rules, today=TODAY)
-        assert not fits(make_episode(released=date(2026, 9, 1)), rules, today=TODAY)
-
-    def test_max_age_with_unknown_date_excluded(self):
-        rules = FilterRules(20, 30, max_age_days=30)
-        assert not fits(make_episode(released=None), rules, today=TODAY)
-
-
-class TestSelectEpisodes:
-    def test_newest_first(self):
-        old = make_episode("old", released=date(2026, 1, 1))
-        new = make_episode("new", released=date(2026, 11, 1))
-        result = select_episodes([old, new], WALK)
-        assert [e.id for e in result] == ["new", "old"]
-
-    def test_filters_out_non_matching(self):
-        result = select_episodes(
-            [make_episode("ok"), make_episode("long", minutes=60)], WALK
-        )
-        assert [e.id for e in result] == ["ok"]
-
-    def test_duplicates_removed(self):
-        ep = make_episode("same")
-        assert len(select_episodes([ep, ep], WALK)) == 1
-
-    def test_max_per_show(self):
-        rules = FilterRules(20, 30, max_per_show=2)
-        eps = [make_episode(f"a{i}", show_id="A", released=date(2026, 10, 10 + i))
-               for i in range(5)]
-        eps.append(make_episode("b1", show_id="B", released=date(2026, 1, 1)))
-        result = select_episodes(eps, rules)
-        assert [e.id for e in result] == ["a4", "a3", "b1"]
-
-    def test_empty_input(self):
-        assert select_episodes([], WALK) == []
-
-
-class TestStartedEpisodes:
-    old = make_episode("old", released=date(2026, 1, 1))
-    new = make_episode("new", released=date(2026, 11, 1))
-    # 25 min left; newest on purpose, so "last" must beat date order
-    started = make_episode("started", minutes=40, resume_minutes=15,
-                           released=date(2026, 11, 5))
-
-    def ids(self, rules):
-        return [e.id for e in select_episodes([self.old, self.new, self.started], rules)]
-
-    def test_default_is_last(self):
-        assert WALK.started_episodes == "last"
-        assert self.ids(WALK) == ["new", "old", "started"]
-
-    def test_first(self):
-        rules = FilterRules(20, 30, started_episodes="first")
-        assert self.ids(rules) == ["started", "new", "old"]
-
-    def test_exclude(self):
+    def test_started_excluded_mode(self):
+        ep = make_episode(minutes=40, resume_minutes=15)
         rules = FilterRules(20, 30, started_episodes="exclude")
-        assert self.ids(rules) == ["new", "old"]
+        assert rejection_reason(ep, rules, TODAY) == f.STARTED_EXCLUDED
 
-    def test_last_loses_slot_to_max_per_show(self):
-        rules = FilterRules(20, 30, max_per_show=2)
-        assert self.ids(rules) == ["new", "old"]
 
-    def test_unknown_mode_rejected(self):
-        with pytest.raises(ValueError, match="started_episodes"):
-            FilterRules(20, 30, started_episodes="maybe")
+class TestAge:
+    rules = FilterRules(20, 30, max_age_days=120)
+
+    def test_within_max_age(self):
+        assert fits(make_episode(released=date(2026, 8, 1)), self.rules, TODAY)
+
+    def test_too_old(self):
+        ep = make_episode(released=date(2026, 6, 1))  # 159 days
+        assert rejection_reason(ep, self.rules, TODAY) == f.TOO_OLD
+
+    def test_saved_episodes_ignore_age(self):
+        ep = make_episode(released=date(2025, 1, 1), saved_at=date(2026, 11, 1))
+        assert fits(ep, self.rules, TODAY)
+
+    def test_unknown_date_excluded_when_age_limited(self):
+        assert rejection_reason(make_episode(released=None), self.rules, TODAY) == f.NO_DATE
+
+    def test_no_age_limit(self):
+        assert fits(make_episode(released=date(2020, 1, 1)), WALK, TODAY)
+
+
+def test_language():
+    rules = FilterRules(20, 30, languages=("en",))
+    assert rejection_reason(make_episode(language="he"), rules, TODAY) == f.WRONG_LANGUAGE
+    assert fits(make_episode(language="en"), rules)
+
+
+class TestSplitCandidates:
+    def test_counts_reasons(self):
+        eps = [make_episode("ok"), make_episode("long", minutes=60),
+               make_episode("heard", fully_played=True), make_episode("long2", minutes=5)]
+        eligible, rejected = split_candidates(eps, WALK, TODAY)
+        assert [e.id for e in eligible] == ["ok"]
+        assert rejected == {f.WRONG_LENGTH: 2, f.FINISHED: 1}
+
+    def test_length_is_blamed_before_finished(self):
+        # A finished 45-min episode, seen by the 20-30 walk profile
+        ep = make_episode("long_heard", minutes=45, fully_played=True)
+        assert rejection_reason(ep, WALK, TODAY) == f.WRONG_LENGTH
+        assert rejection_reason(ep, COMMUTE, TODAY) == f.FINISHED
+
+    def test_duplicates_dropped_saved_copy_wins(self):
+        plain = make_episode("same", released=date(2020, 1, 1))
+        saved = make_episode("same", released=date(2020, 1, 1), saved_at=date(2026, 11, 1))
+        rules = FilterRules(20, 30, max_age_days=120)
+        eligible, rejected = split_candidates([plain, saved], rules, TODAY)
+        assert len(eligible) == 1 and eligible[0].is_saved
+        assert not rejected

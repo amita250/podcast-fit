@@ -18,17 +18,36 @@ def base_profile(**overrides) -> dict:
 def test_minimal_profile_gets_defaults():
     config = parse_config({"profiles": [base_profile()]})
     profile = config.profiles[0]
-    assert profile.target_count == 10
+    assert (profile.min_count, profile.max_count) == (4, 7)
+    assert profile.rotate_after_days == 14
+    assert profile.include_saved is True and profile.saved_within_days == 60
+    assert profile.rules.max_age_days == 120
     assert profile.shows == "followed"
     assert profile.rules.use_remaining_time is True
     assert config.market == "IL"
+    assert config.rotation_memory_days == 60
 
 
-def test_started_episodes_default_and_parsed():
-    default = parse_config({"profiles": [base_profile()]})
-    assert default.profiles[0].rules.started_episodes == "last"
-    explicit = parse_config({"profiles": [base_profile(started_episodes="exclude")]})
-    assert explicit.profiles[0].rules.started_episodes == "exclude"
+def test_v1_target_count_still_loads_as_fixed_size():
+    profile = parse_config({"profiles": [base_profile(target_count=8)]}).profiles[0]
+    assert (profile.min_count, profile.max_count) == (8, 8)
+
+
+def test_min_and_max_count():
+    profile = parse_config(
+        {"profiles": [base_profile(min_count=4, max_count=6)]}).profiles[0]
+    assert (profile.min_count, profile.max_count) == (4, 6)
+
+
+def test_max_age_can_be_turned_off():
+    profile = parse_config({"profiles": [base_profile(max_age_days=None)]}).profiles[0]
+    assert profile.rules.max_age_days is None
+
+
+def test_started_episodes_default_and_override():
+    assert parse_config({"profiles": [base_profile()]}).profiles[0].rules.started_episodes == "last"
+    config = parse_config({"profiles": [base_profile(started_episodes="exclude")]})
+    assert config.profiles[0].rules.started_episodes == "exclude"
 
 
 def test_explicit_show_list():
@@ -50,8 +69,11 @@ def test_example_config_is_valid():
     ({"profiles": [base_profile(shows="everything")]}, "shows"),
     ({"profiles": [base_profile(shows=[])]}, "shows"),
     ({"profiles": [base_profile(target_count=0)]}, "target_count"),
-    ({"profiles": [base_profile(), base_profile()]}, "unique"),
+    ({"profiles": [base_profile(min_count=0)]}, "min_count"),
+    ({"profiles": [base_profile(min_count=5, max_count=3)]}, "max_count"),
+    ({"profiles": [base_profile(rotate_after_days="soon")]}, "rotate_after_days"),
     ({"profiles": [base_profile(started_episodes="maybe")]}, "started_episodes"),
+    ({"profiles": [base_profile(), base_profile()]}, "unique"),
 ])
 def test_invalid_configs(bad, message):
     with pytest.raises(ConfigError, match=message):
