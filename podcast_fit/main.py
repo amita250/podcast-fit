@@ -136,11 +136,12 @@ def run_profile(profile: Profile, library: Library, client: SpotifyClient,
         items, [s.episode.uri for s in ranked], states,
         min_count=profile.min_count, max_count=profile.max_count, now=now,
         rotate_after_days=profile.rotate_after_days,
-        blocked=memory.blocked(today, config.rotation_memory_days),
+        recently_rotated=memory.recently_rotated(today, config.rotation_memory_days),
     )
     pr.previous, pr.finished = plan.previous, plan.finished
     pr.target, pr.size_rule = plan.target, plan.size_rule
     pr.kept, pr.removed, pr.added = len(plan.keep), plan.removal_counts, len(plan.to_add)
+    pr.from_back_of_line = plan.from_back_of_line
     pr.warnings += plan.warnings
 
     if detail:  # local console only: titles and scores, for tuning

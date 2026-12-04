@@ -24,12 +24,14 @@ allows 5 users).
 - Live on GitHub (public): github.com/amita250/podcast-fit. Actions secrets
   and the `PODCAST_FIT_CONFIG` variable are set. First real run filled both
   playlists on 2026-11-07 (version 1.1).
-- **Version 2.0.0 built on 2026-12-04** (163 tests) and opened as a pull
-  request on branch `v2.0.0`. Before relying on it: check
-  `podcast_fit/__init__.py` on `main` says `2.0.0`, i.e. the PR was merged.
-- After merging: update the repo variable `PODCAST_FIT_CONFIG` to the new
-  fields (`min_count`/`max_count`, see below), run the workflow once with
-  dry_run, then tag `v2.0.0`. Locally: `python -m podcast_fit.insights`.
+- Version 2.0.0 merged on 2026-12-04 (PR #1). `PODCAST_FIT_CONFIG` updated to
+  `min_count`/`max_count`; a dry run passed and she ran it for real the same
+  day (commute: only ~10 eligible of ~1,360 candidates; most shows don't fit
+  40-50 min, so watch for "only X of Y slots filled").
+- 2.0.1 (rotated episodes -> back of the line, not banned): PR on branch
+  `fix/rotation-back-of-line`. Check `podcast_fit/__init__.py` on `main` to
+  know whether it's merged. Not yet tagged: `v2.0.0`, `v2.0.1`.
+- Locally, not yet tried: `python -m podcast_fit.insights`.
 - Refresh token expires ~2027-05 (6 months after sign-in): rerun
   `python -m podcast_fit.auth`, then `gh secret set -f .env`.
 - GitHub disables scheduled workflows in public repos after 60 days without
@@ -73,9 +75,12 @@ maybe later. Between runs (Tue/Sat) the longest gap is 4 days.
 - Affinity: (finished+1)/(started+2) mapped to 0.8-1.2.
 - Jitter 0.85-1.15 seeded by date + profile name + episode id: same day, same
   picks, so a dry run matches the real run.
-- Rotation: untouched (never started) 14 days in the playlist -> out, kept out
-  60 days via the rotation memory (without it, a still-fresh episode would
-  come straight back next run). Started episodes are never rotated.
+- Rotation: untouched (never started) 14 days in the playlist -> out. For 60
+  days it waits at the back of the line (2.0.1): every other eligible episode
+  goes first; it returns only if the pool is too thin. Not banned, because
+  untouched != uninteresting (the first 2.0 run rotated episodes the old
+  12-item playlist had no room for). Without the memory, a still-fresh one would
+  come straight back next run. Started episodes are never rotated.
 - Size: heard >= half -> +2; heard none -> -1; else same; clamp to
   [min_count, max_count]; first run starts at min. Stateless: the playlist
   is the state.

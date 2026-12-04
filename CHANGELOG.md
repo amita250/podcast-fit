@@ -3,6 +3,17 @@
 What changed in each version, written for the person using it.
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.0.1] – 2026-12-04
+
+### Fixed
+- **Rotated episodes are no longer lost.** An episode replaced after 14
+  untouched days was kept out for 60 days, and since episodes over 120 days
+  old are left out anyway, most never came back. "Untouched" doesn't always
+  mean "not interesting" (the first 2.0 run rotated episodes that the old,
+  bigger playlist simply had no room to reach). Now they go to the back of
+  the line: every other eligible episode comes first, and they return only
+  when there aren't enough. The run report says when that happens.
+
 ## [2.0.0] – 2026-12-04
 
 Playlists that feel alive: fresh episodes, a regular change of picks, a mix of
@@ -24,7 +35,7 @@ the size changes). Version 1 config files still load.
 - **A little surprise.** A small random factor, fixed per day, so the picks
   aren't identical every time (a dry run and a real run on the same day agree).
 - **Rotation.** An episode that sits untouched in a playlist for 14 days is
-  replaced, and kept out for 60 days.
+  replaced, and kept out for 60 days (changed in 2.0.1: back of the line).
 - **Size that follows you.** Heard half the playlist or more since the last run:
   it grows by 2. Heard nothing: it shrinks by 1. Always between `min_count` and
   `max_count`.

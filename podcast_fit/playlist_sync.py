@@ -72,6 +72,8 @@ class SyncPlan:
     to_add: list[str] = field(default_factory=list)
     removals: dict[str, str] = field(default_factory=dict)  # uri -> reason
     warnings: list[str] = field(default_factory=list)
+    # How many of to_add came from the back of the line (rotated recently).
+    from_back_of_line: int = 0
 
     @property
     def to_remove(self) -> list[str]:
@@ -114,14 +116,16 @@ def plan_sync(
     max_count: int,
     now: datetime,
     rotate_after_days: int = 14,
-    blocked: frozenset[str] | set[str] = frozenset(),
+    recently_rotated: frozenset[str] | set[str] = frozenset(),
 ) -> SyncPlan:
     """
-    items:       what's in the playlist now, in order, with added_at.
-    ranked_uris: every eligible episode, best first (output of scoring.rank).
-    states:      what we know about each current episode (None = unknown;
-                 unknown episodes are kept, never removed on a guess).
-    blocked:     episodes rotated out recently; not added back yet.
+    items:            what's in the playlist now, in order, with added_at.
+    ranked_uris:      every eligible episode, best first (output of scoring.rank).
+    states:           what we know about each current episode (None = unknown;
+                      unknown episodes are kept, never removed on a guess).
+    recently_rotated: episodes rotated out recently. Not banned: they go to
+                      the back of the line, after every other eligible
+                      episode, and come back only when nothing else is left.
     """
     if min_count < 1 or max_count < min_count:
         raise ValueError("need 1 <= min_count <= max_count")
@@ -157,8 +161,11 @@ def plan_sync(
 
     in_playlist = {i.uri for i in current}
     free = max(target - len(keep), 0)
-    plan.to_add = [u for u in ranked_uris
-                   if u not in in_playlist and u not in blocked][:free]
+    candidates = [u for u in ranked_uris if u not in in_playlist]
+    front = [u for u in candidates if u not in recently_rotated]
+    back = [u for u in candidates if u in recently_rotated]
+    plan.to_add = (front + back)[:free]
+    plan.from_back_of_line = sum(1 for u in plan.to_add if u in recently_rotated)
     plan.keep = keep
 
     _apply_floor(plan, floor=min_count)

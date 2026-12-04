@@ -177,15 +177,28 @@ def test_finished_episodes_replaced_and_size_grows():
     assert "spotify:episode:a0" not in uris(fake, "drive")
 
 
-def test_rotated_episode_is_remembered_and_not_re_added():
+def test_rotated_episode_is_remembered_and_goes_to_the_back():
     fake = FakeSpotify()
     fake.add_existing("drive", "a0", days_ago=20)
     memory = RotationMemory()
     do_run(fake, memory=memory)
     assert "spotify:episode:a0" in memory.rotated
     assert "spotify:episode:a0" not in uris(fake, "drive")
-    do_run(fake, memory=memory)                       # next run
+    do_run(fake, memory=memory)                       # next run: others go first
     assert "spotify:episode:a0" not in uris(fake, "drive")
+
+
+def test_rotated_episode_returns_when_the_pool_is_thin():
+    fake = FakeSpotify()
+    fake.shows["A"] = fake.shows["A"][:4]             # only a0-a3 fit the drive
+    for i in (1, 2, 3):
+        fake.add_existing("drive", f"a{i}", days_ago=3)
+    memory = RotationMemory({"spotify:episode:a0": TODAY - timedelta(days=3)})
+    report, _ = do_run(fake, memory=memory, detail=False)
+    assert "spotify:episode:a0" in uris(fake, "drive")
+    drive = next(p for p in report.profiles if p.name == "Drive")
+    assert drive.from_back_of_line == 1 and not drive.warnings
+    assert "from the back of the line" in report.to_markdown()
 
 
 def test_failed_add_leaves_playlist_untouched():
