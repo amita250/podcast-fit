@@ -3,6 +3,8 @@
 
 market: IL               # country code used to check which episodes are playable
 episodes_per_show: 50    # how many recent episodes to scan in each show
+saved_episodes_limit: 50 # how many of your saved episodes to read
+rotation_memory_days: 60 # an episode rotated out stays out this long
 
 profiles:
   - name: "Commute 40-50"
@@ -11,25 +13,30 @@ profiles:
     playlist_id: "PASTE_PLAYLIST_ID_HERE"
     min_minutes: 40
     max_minutes: 50
-    target_count: 12          # enough for a week of commutes, plus a spare
+    min_count: 4              # never fewer than this (also the safety floor)
+    max_count: 7              # never more than this
     shows: followed           # every podcast saved in your library
 
   - name: "Walk 20-30"
     playlist_id: "PASTE_ANOTHER_PLAYLIST_ID_HERE"
     min_minutes: 20
     max_minutes: 30
-    target_count: 8
-    max_per_show: 3           # don't let one podcast take over the playlist
+    min_count: 4
+    max_count: 6
     # Or pick specific podcasts by their show ID instead of `followed`:
     # shows:
     #   - "6VGc4JosqImDe1CQegoLEr"
 
-    # Optional rules (defaults shown):
-    # use_remaining_time: true  # a half-heard episode counts by the time left in it
-    # include_played: false     # skip episodes you've finished
-    # max_age_days: 90          # only episodes released in the last N days
-    # languages: ["he", "en"]   # only these languages
+    # Optional, per profile (defaults shown):
+    # max_age_days: 120         # older episodes are left out (saved ones are exempt)
+    # rotate_after_days: 14     # untouched this long in the playlist -> replaced
+    # include_saved: true       # your saved episodes are candidates, with a bonus
+    # saved_within_days: 60     # ...if you saved them within this many days
     # started_episodes: last    # episodes you started but didn't finish:
     #                           #   last    = second chance, only to fill leftover slots
     #                           #   first   = put them on top
     #                           #   exclude = never pick them
+    # use_remaining_time: true  # a half-heard episode counts by the time left in it
+    # include_played: false     # skip episodes you've finished
+    # max_per_show: 3           # hard cap per podcast (the mix is round-robin anyway)
+    # languages: ["he", "en"]   # only these languages

@@ -2,6 +2,11 @@
 .env
 config.yaml
 
+# Personal data written by the tool
+state/
+reports/
+run.log
+
 # Python
 __pycache__/
 *.py[cod]
