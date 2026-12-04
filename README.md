@@ -7,7 +7,7 @@ filled with fresh episodes from the podcasts you follow.
 It runs twice a week on GitHub Actions, rotates episodes you don't get to,
 and grows or shrinks each playlist to match how much you actually listen.
 
-Current version: **2.0.0**. See [Versions](#versions).
+Current version: **2.0.1**. See [Versions](#versions).
 
 ## How it works
 
@@ -32,7 +32,8 @@ Every run (Tuesday and Saturday evening) does this for each playlist:
    Always between `min_count` and `max_count`. It grows fast and shrinks
    slowly, so one quiet week doesn't take your choices away.
 6. **Sync.** Remove episodes you finished, episodes that sat **untouched for
-   14 days** (they're kept out for the next 60 days), and episodes that no
+   14 days** (for the next 60 days they go to the back of the line: they
+   come back only if there aren't enough other episodes), and episodes that no
    longer fit. Fill the free slots from the top of the mix. Songs or anything
    else you add by hand are never touched.
 7. **Safety checks** (below), then write, then read the playlist back and
@@ -145,7 +146,7 @@ Top level of `config.yaml`:
 | `market` | `IL` | Country code used to check which episodes are playable |
 | `episodes_per_show` | `50` | How many recent episodes to scan in each show |
 | `saved_episodes_limit` | `50` | How many of your saved episodes to read |
-| `rotation_memory_days` | `60` | How long a rotated-out episode stays out |
+| `rotation_memory_days` | `60` | How long a rotated-out episode stays at the back of the line |
 | `state_file` | `state/rotation.json` | Where that memory is kept |
 
 Per profile (one profile = one playlist):
@@ -246,6 +247,8 @@ Run the tests with `pytest`.
 
 ## Versions
 
+- **2.0.1** – rotated episodes go to the back of the line instead of being
+  kept out, so a thin pool doesn't lose good episodes.
 - **2.0.0** – fresh-first scoring, saved episodes, a mix of shows, rotation,
   self-adjusting size, run report, insights page, safety checks, twice a week.
 - **1.1.0** – started episodes only fill leftover slots; clearer setup errors.

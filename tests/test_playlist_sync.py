@@ -87,9 +87,19 @@ class TestPlan:
         p = plan(items, [ep(3), ep(1), ep(2)], min_count=2)  # 0 finished -> 2
         assert p.target == 2 and p.removals == {ep(2): ps.OVER_TARGET}
 
-    def test_blocked_episodes_not_added_back(self):
-        p = plan([], [ep(1), ep(2), ep(3)], blocked={ep(1)})
+    def test_recently_rotated_go_to_the_back_of_the_line(self):
+        # Enough other episodes: the rotated one isn't needed
+        p = plan([], [ep(1), ep(2), ep(3)], recently_rotated={ep(1)})
         assert p.to_add == [ep(2), ep(3)]
+        assert p.from_back_of_line == 0
+
+    def test_recently_rotated_come_back_when_nothing_else_is_left(self):
+        # Not banned: with a thin pool, they fill the leftover slots
+        p = plan([], [ep(1), ep(2), ep(3)], recently_rotated={ep(1), ep(2)},
+                 min_count=3, max_count=3)
+        assert p.to_add == [ep(3), ep(1), ep(2)]
+        assert p.from_back_of_line == 2
+        assert not p.warnings
 
     def test_songs_are_never_touched(self):
         p = plan([item(SONG), item(1, days_ago=30)], [ep(2), ep(3)])

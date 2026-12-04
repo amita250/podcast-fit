@@ -13,10 +13,10 @@ def test_round_trip(tmp_path):
     assert RotationMemory.load(path).rotated == {"spotify:episode:a": TODAY}
 
 
-def test_blocked_only_within_memory_window():
+def test_recently_rotated_only_within_memory_window():
     memory = RotationMemory({"spotify:episode:old": date(2026, 9, 1),
                              "spotify:episode:new": date(2026, 11, 20)})
-    assert memory.blocked(TODAY, memory_days=60) == {"spotify:episode:new"}
+    assert memory.recently_rotated(TODAY, memory_days=60) == {"spotify:episode:new"}
 
 
 def test_prune():

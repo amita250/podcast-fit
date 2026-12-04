@@ -41,6 +41,7 @@ class ProfileReport:
     kept: int = 0
     removed: Counter = field(default_factory=Counter)
     added: int = 0
+    from_back_of_line: int = 0
     write: str = ""
     warnings: list[str] = field(default_factory=list)
     error: str = ""
@@ -95,7 +96,9 @@ class RunReport:
                 f"last run → target **{p.target}** (rule: {p.size_rule})",
                 f"- **Sync:** kept {p.kept}, removed {sum(p.removed.values())}"
                 + (f" ({_counts(p.removed)})" if p.removed else "")
-                + f", added {p.added}",
+                + f", added {p.added}"
+                + (f" ({p.from_back_of_line} rotated earlier, from the back of the line)"
+                   if p.from_back_of_line else ""),
             ]
             if p.write:
                 lines.append(f"- **Write:** {p.write}")
